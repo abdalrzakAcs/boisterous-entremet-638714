@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>MyStore Delivery – الطلبات</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+  <!-- Leaflet Routing Machine -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
+
+  <!-- Supabase -->
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+
+  <style>
+    :root{
+      --green:#059669; --green-dark:#047857; --bg:#f1f5f9; --card:#fff;
+      --danger:#dc2626; --muted:#64748b; --shadow:0 10px 22px rgba(0,0,0,.08);
+      --border: rgba(15,23,42,.08); --blue:#0ea5e9; --ink:#0f172a;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Cairo,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent}
+    header{
+      background:linear-gradient(135deg,var(--green),var(--green-dark));
+      color:#fff;padding:14px 12px;font-weight:1000;display:flex;gap:10px;
+      align-items:flex-start;justify-content:space-between;position:sticky;top:0;z-index:20
+    }
+    .header-left{display:flex;flex-direction:column;line-height:1.2}
+    .title{font-size:18px}
+    .sub{font-size:12px;opacity:.95;font-weight:900;margin-top:4px}
+    .actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+    .btn{
+      border:none;border-radius:12px;padding:10px 12px;font-weight:1100;cursor:pointer;
+      box-shadow:0 8px 16px rgba(0,0,0,.12);background:#fff;color:var(--ink);
+      transition:transform .12s;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;touch-action:manipulation
+    }
+    .btn:active{transform:scale(.98)}
+    .btn-green{background:#ecfdf5;color:var(--green-dark)}
+    .btn-blue{background:#e0f2fe;color:#075985}
+
+    .orders{padding:12px;max-width:720px;margin:0 auto}
+    .hint{color:var(--muted);font-weight:1000;margin-bottom:12px;display:grid;gap:10px}
+    .hint-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+    .badge{background:#e2e8f0;color:var(--ink);padding:7px 10px;border-radius:999px;font-size:12px;font-weight:1100}
+    .order{
+      background:var(--card);border-radius:18px;padding:12px;margin-bottom:12px;
+      box-shadow:var(--shadow);border:1px solid var(--border)
+    }
+    .order-header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+    .order-id{font-size:14px;font-weight:1100}
+    .order-date{font-size:12px;color:var(--muted);font-weight:1000;margin-top:4px}
+    .status{
+      padding:7px 10px;border-radius:999px;font-size:12px;font-weight:1100;text-align:center;
+      min-width:110px;border:1px solid transparent;flex-shrink:0
+    }
+    .on_the_way{background:#ecfdf5;color:var(--green);border-color:rgba(5,150,105,.25)}
+    .delivered{background:#d1fae5;color:var(--green-dark);border-color:rgba(4,120,87,.25)}
+    .cancelled{background:#fee2e2;color:var(--danger);border-color:rgba(220,38,38,.25)}
+    .pending{background:#e0f2fe;color:#0369a1;border-color:rgba(3,105,161,.25)}
+
+    .grid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:6px}
+    .row{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:1000;
+      padding:8px 10px;background:#f8fafc;border:1px solid var(--border);border-radius:14px
+    }
+    .row .label{color:var(--muted);font-weight:1100}
+    .row .val{color:var(--ink);font-weight:1100;text-align:left;direction:ltr}
+
+    .items{margin-top:10px;font-size:13px;background:#f8fafc;padding:10px;border-radius:14px;border:1px solid var(--border)}
+    .items-title{font-weight:1100;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+    .items .it{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed rgba(15,23,42,.10);font-weight:1000}
+    .items .it:last-child{border-bottom:none}
+
+    .total{
+      margin-top:10px;font-size:15px;font-weight:1200;display:flex;align-items:center;justify-content:space-between;gap:10px;
+      padding:10px 12px;border-radius:14px;border:1px solid var(--border);background:#fff
+    }
+
+    .order-actions{margin-top:10px;display:grid;gap:10px}
+    .action-btn{
+      width:100%;border:1px solid rgba(15,23,42,.10);background:#fff;border-radius:14px;padding:12px 12px;
+      font-weight:1200;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;
+      transition:transform .12s;touch-action:manipulation
+    }
+    .action-btn:active{transform:scale(.985)}
+
+    .empty{
+      background:#fff;border-radius:18px;padding:16px;box-shadow:var(--shadow);
+      font-weight:1100;color:var(--muted);border:1px solid var(--border);line-height:1.7
+    }
+    .error{
+      background:#fff1f2;border:1px solid rgba(220,38,38,.25);color:#9f1239;border-radius:18px;
+      padding:14px;box-shadow:var(--shadow);font-weight:1100;margin-bottom:12px;white-space:pre-wrap;line-height:1.6
+    }
+
+    /* MODAL MAP */
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:stretch;justify-content:stretch;z-index:999;padding:0}
+    .modal-content{background:#fff;width:100%;height:100%;border-radius:0;overflow:hidden;position:relative}
+
+    .modal-topbar{
+      position:absolute;top:10px;left:10px;right:10px;z-index:1100;display:grid;gap:10px;
+      pointer-events:auto;
+    }
+    .modal-topbar .group{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;pointer-events:auto}
+    .close{
+      background:var(--danger);color:#fff;border:none;border-radius:12px;padding:11px 12px;font-weight:1200;cursor:pointer;
+      box-shadow:0 10px 20px rgba(0,0,0,.15);touch-action:manipulation
+    }
+    .map-btn{
+      background:var(--blue);color:#fff;border:none;border-radius:12px;padding:11px 12px;font-weight:1200;cursor:pointer;
+      box-shadow:0 10px 20px rgba(0,0,0,.15);touch-action:manipulation
+    }
+    .map-btn.alt{background:#111827}
+    #map{width:100%;height:100%}
+
+    /* Bottom navigation panel */
+    .navpanel{
+      position:absolute;left:10px;right:10px;bottom:10px;z-index:1200;
+      background:rgba(255,255,255,.96);border:1px solid var(--border);border-radius:18px;
+      box-shadow:0 12px 28px rgba(0,0,0,.18);padding:12px 12px;display:grid;gap:8px;
+      backdrop-filter: blur(6px);
+    }
+    .nav-title{font-weight:1300}
+    .nav-line{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    .nav-pill{background:#f1f5f9;border:1px solid var(--border);border-radius:999px;padding:6px 10px;font-weight:1200;font-size:12px}
+    .nav-main{font-size:16px;font-weight:1400}
+    .nav-sub{color:var(--muted);font-weight:1100;font-size:12px}
+    .muted{color:var(--muted)}
+
+    /* arrow marker */
+/* Google-Maps-like arrow */
+.gm-arrow-wrap{
+  width:44px;height:44px;
+  display:flex;align-items:center;justify-content:center;
+  will-change: transform;
+}
+
+.gm-arrow{
+  width:0;height:0;
+  border-left:14px solid transparent;
+  border-right:14px solid transparent;
+  border-bottom:26px solid #0ea5e9;  /* جسم السهم */
+  position:relative;
+  filter: drop-shadow(0 10px 10px rgba(0,0,0,.35));
+}
+
+.gm-arrow:before{
+  content:"";
+  position:absolute;
+  left:-10px; top:16px;
+  width:20px;height:20px;
+  background:#0ea5e9;
+  border-radius:50%;
+  border:4px solid #fff;          /* حلقة بيضاء مثل غوغل */
+  box-shadow:0 8px 14px rgba(0,0,0,.20);
+}
+
+
+.me-arrow:after{
+  content:"";
+  position:absolute;
+  top:-14px; left:50%;
+  transform:translateX(-50%);
+  width:0;height:0;
+  border-left:12px solid transparent;
+  border-right:12px solid transparent;
+  border-bottom:22px solid #fff;
+  filter: drop-shadow(0 6px 6px rgba(0,0,0,.25));
+}
+
+
+    @media (min-width:768px){
+      header{padding:16px}
+      .title{font-size:20px}
+      .orders{padding:16px}
+      .modal{padding:14px}
+      .modal-content{
+        border-radius:18px;height:86%;max-width:950px;margin:auto;
+        box-shadow:0 16px 40px rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.15)
+      }
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <div class="header-left">
+    <div class="title">🚚 MyStore – طلبات اللاذقية</div>
+    <div class="sub">تحديث تلقائي كل 15 ثانية</div>
+  </div>
+  <div class="actions">
+    <button class="btn btn-green" onclick="forceReload()">🔄 تحديث</button>
+    <button class="btn btn-blue" onclick="toggleLatakiaFilter()">🧭 فلتر اللاذقية</button>
+  </div>
+</header>
+
+<div class="orders">
+  <div class="hint">
+    <div class="hint-row">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <span class="badge" id="countBadge">طلبات: 0</span>
+        <span class="badge" id="filterBadge">فلتر اللاذقية: ON</span>
+        <span class="badge" id="statusBadge">الحالة: بالطريق فقط</span>
+      </div>
+      <span class="badge" id="locBadge">موقعي: غير محدد</span>
+    </div>
+    <div class="hint-row">
+      <span class="badge">لتحديد موقعك بدقة: فعّل GPS وافتح الموقع عبر HTTPS ثم اضغط “بدء تتبع موقعي”. للبوصلة على iPhone اضغط “🧭 تفعيل البوصلة”.</span>
+    </div>
+  </div>
+
+  <div id="errorBox" class="error" style="display:none;"></div>
+  <div id="orders">جاري تحميل الطلبات…</div>
+</div>
+
+<!-- MAP MODAL -->
+<div class="modal" id="mapModal">
+  <div class="modal-content">
+    <div class="modal-topbar">
+      <div class="group">
+        <button class="close" onclick="closeMap()">إغلاق</button>
+        <button class="map-btn" onclick="startTracking(true)">📍 بدء تتبع موقعي</button>
+        <button class="map-btn alt" onclick="enableCompass()">🧭 تفعيل البوصلة</button>
+        <button class="map-btn" onclick="stopTracking()">⛔ إيقاف التتبع</button>
+      </div>
+      <div class="group" style="justify-content:flex-start;">
+        <span class="badge" id="routeBadge">المسار: غير جاهز</span>
+        <span class="badge" id="gpsBadge">GPS: OFF</span>
+        <span class="badge" id="compassBadge">البوصلة: OFF</span>
+      </div>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="navpanel" id="navPanel">
+      <div class="nav-title">🧭 الملاحة (بدون Google Maps)</div>
+      <div class="nav-main" id="navMain">افتح طلبية ثم شغّل تتبع موقعك</div>
+      <div class="nav-line">
+        <span class="nav-pill" id="navDist">المسافة: —</span>
+        <span class="nav-pill" id="navAcc">الدقة: —</span>
+        <span class="nav-pill" id="navHead">الاتجاه: —</span>
+      </div>
+      <div class="nav-sub" id="navSub">ملاحظة: “قدّام/يمين/يسار/ورا” تعتمد على البوصلة. إذا ما اشتغلت البوصلة رح تبقى تعليمات عامة.</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+<script>
+  /* ✅ عدّل مفاتيحك */
+  const SUPABASE_URL = "https://kkgeoydzjukohkooxddd.supabase.co";
+  const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrZ2VveWR6anVrb2hrb294ZGRkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjcyMTA0MjYsImV4cCI6MjA4Mjc4NjQyNn0.7drFdNzywPzfG0XkvvK9VeYLp9MpgU9Eor_wocwZ_hc";
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const ordersDiv = document.getElementById("orders");
+  const errorBox = document.getElementById("errorBox");
+  const countBadge = document.getElementById("countBadge");
+  const filterBadge = document.getElementById("filterBadge");
+  const locBadge = document.getElementById("locBadge");
+  const routeBadge = document.getElementById("routeBadge");
+  const gpsBadge = document.getElementById("gpsBadge");
+  const compassBadge = document.getElementById("compassBadge");
+
+  const navMain = document.getElementById("navMain");
+  const navSub = document.getElementById("navSub");
+  const navDist = document.getElementById("navDist");
+  const navAcc  = document.getElementById("navAcc");
+  const navHead = document.getElementById("navHead");
+
+  let filterLatakia = true;
+
+  // حدود اللاذقية (تقدر توسعها)
+  function insideLatakia(lat, lng) {
+    return lat > 35.45 && lat < 35.70 && lng > 35.65 && lng < 36.00;
+  }
+
+  function statusLabel(s) {
+    if (!s) return "غير معروف";
+    const map = {
+      pending: "قيد المعالجة",
+      on_the_way: "بالطريق",
+      delivered: "تم التسليم",
+      cancelled: "ملغي"
+    };
+    return map[s] || s;
+  }
+
+  function fmtDate(iso) {
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString("ar-SY", { hour12: true });
+    } catch(e) {
+      return iso || "-";
+    }
+  }
+
+  function showError(msg) {
+    errorBox.style.display = "block";
+    errorBox.textContent = msg;
+  }
+
+  function clearError() {
+    errorBox.style.display = "none";
+    errorBox.textContent = "";
+  }
+
+  function toggleLatakiaFilter() {
+    filterLatakia = !filterLatakia;
+    filterBadge.textContent = `فلتر اللاذقية: ${filterLatakia ? "ON" : "OFF"}`;
+    loadOrders();
+  }
+
+  function forceReload() {
+    loadOrders();
+  }
+
+  // ---------- Helpers: رقم الطلبية + رمز التحقق ----------
+  function getOrderNumber(o, fallbackIndex) {
+    return (o.order_no ?? o.order_number ?? o.number ?? o.orderCode ?? (`#${fallbackIndex}`));
+  }
+  function getVerifyCode(o) {
+    return (o.verification_code ?? o.verify_code ?? o.otp ?? o.code ?? "-");
+  }
+
+  // ---------- MAP + ROUTE + NAV ----------
+  let map, destMarker, meMarker, routingControl;
+  let lastDest = null;
+let animOn = false;
+
+function startArrowRealtime(){
+  if (animOn) return;
+  animOn = true;
+
+  const tick = () => {
+    if (!animOn) return;
+
+    if (map && myLocation){
+      const h = getBestHeading();
+      if (h != null){
+        makeArrowMarker(myLocation.lat, myLocation.lng, h);
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+
+  requestAnimationFrame(tick);
+}
+
+
+  let myLocation = null;
+  let watchId = null;
+
+  // ✅ الاتجاه يعتمد على الجهاز (Compass) قدر الإمكان
+  let compassHeading = null;      // 0..360
+  let compassEnabled = false;
+  let compassListenerAttached = false;
+
+  // ✅ احتياطي: اتجاه من حركة GPS (course)
+  let lastFix = null;             // {lat,lng,t}
+  let motionHeading = null;       // 0..360 derived from movement
+
+  // smoothing
+  let smoothHeading = null;
+
+  // route coords for live guidance
+  let routeCoords = [];
+  let routeReady = false;
+    function startArrowRealtime(){
+  if (animOn) return;
+  animOn = true;
+
+  const tick = () => {
+    if (!animOn) return;
+
+    if (map && myLocation){
+      const h = getBestHeading();
+      if (h != null){
+        makeArrowMarker(myLocation.lat, myLocation.lng, h);
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+
+  requestAnimationFrame(tick);
+}
+
+  function ensureMap() {
+    if (map) return;
+
+    map = L.map("map", { zoomControl: true });
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+  }
+
+  function openMap(lat, lng, title) {
+    lastDest = { lat, lng, title };
+    document.getElementById("mapModal").style.display = "flex";
+
+    routeBadge.textContent = "المسار: غير جاهز";
+    navMain.textContent = "اضغط “بدء تتبع موقعي” ثم رح نرسم المسار";
+    navSub.textContent = "لأفضل نتيجة: فعّل GPS + البوصلة (زر 🧭).";
+    navDist.textContent = "المسافة: —";
+    routeCoords = [];
+    routeReady = false;
+
+    // ✅ جرّب تفعيل البوصلة تلقائيًا (بدون ما يكسر إذا احتاج Permission)
+    // (على iPhone غالبًا لازم كبسة زر — لذلك زر 🧭 ما زال موجود)
+    tryAutoEnableCompass();
+
+    setTimeout(() => {
+      ensureMap();
+      map.setView([lat, lng], 16);
+
+      if (destMarker) destMarker.remove();
+      destMarker = L.marker([lat, lng]).addTo(map).bindPopup(title).openPopup();
+
+      if (myLocation) {
+        drawRoute(myLocation.lat, myLocation.lng, lat, lng);
+      } else {
+        clearRoute();
+      }
+
+      map.invalidateSize(true);
+    }, 80);
+  }
+
+  function closeMap() {
+    document.getElementById("mapModal").style.display = "none";
+  }
+
+  function clearRoute() {
+    routeCoords = [];
+    routeReady = false;
+    if (routingControl) {
+      try { map.removeControl(routingControl); } catch(e) {}
+      routingControl = null;
+    }
+    routeBadge.textContent = "المسار: غير جاهز";
+  }
+
+  function makeArrowMarker(lat, lng, headingDeg) {
+  const hd = Math.round((headingDeg ?? 0) * 10) / 10;
+
+  const icon = L.divIcon({
+    className: "",
+    html: `
+      <div class="gm-arrow-wrap" style="transform: rotate(${hd}deg)">
+        <div class="gm-arrow"></div>
+      </div>
+    `,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22]
+  });
+
+  if (meMarker) {
+    meMarker.setLatLng([lat, lng]);
+    meMarker.setIcon(icon);
+  } else {
+    meMarker = L.marker([lat, lng], { icon, zIndexOffset: 9999 }).addTo(map);
+  }
+}
+
+
+  function drawRoute(fromLat, fromLng, toLat, toLng) {
+    ensureMap();
+    clearRoute();
+
+    routingControl = L.Routing.control({
+      waypoints: [
+        L.latLng(fromLat, fromLng),
+        L.latLng(toLat, toLng)
+      ],
+      routeWhileDragging: false,
+      addWaypoints: false,
+      show: false,
+      fitSelectedRoutes: true,
+      draggableWaypoints: false,
+      lineOptions: { addWaypoints: false }
+    }).addTo(map);
+
+    routingControl.on("routesfound", (e) => {
+      const r = e.routes && e.routes[0];
+      routeCoords = (r && r.coordinates) ? r.coordinates : [];
+      routeReady = routeCoords.length > 0;
+      routeBadge.textContent = routeReady ? "المسار: جاهز" : "المسار: فشل";
+      updateGuidance();
+    });
+
+    routingControl.on("routingerror", () => {
+      routeCoords = [];
+      routeReady = false;
+      routeBadge.textContent = "المسار: فشل";
+      navMain.textContent = "فشل رسم المسار. جرّب مرة ثانية.";
+    });
+  }
+
+  // ----- Navigation math helpers -----
+  function toRad(x){ return x * Math.PI / 180; }
+  function toDeg(x){ return x * 180 / Math.PI; }
+
+  function haversineMeters(aLat,aLng,bLat,bLng){
+    const R=6371000;
+    const dLat=toRad(bLat-aLat);
+    const dLng=toRad(bLng-aLng);
+    const s1=Math.sin(dLat/2), s2=Math.sin(dLng/2);
+    const aa = s1*s1 + Math.cos(toRad(aLat))*Math.cos(toRad(bLat))*s2*s2;
+    const c = 2*Math.atan2(Math.sqrt(aa), Math.sqrt(1-aa));
+    return R*c;
+  }
+
+  function bearingDeg(aLat,aLng,bLat,bLng){
+    const φ1=toRad(aLat), φ2=toRad(bLat);
+    const λ1=toRad(aLng), λ2=toRad(bLng);
+    const y = Math.sin(λ2-λ1)*Math.cos(φ2);
+    const x = Math.cos(φ1)*Math.sin(φ2) - Math.sin(φ1)*Math.cos(φ2)*Math.cos(λ2-λ1);
+    let θ = toDeg(Math.atan2(y,x));
+    θ = (θ + 360) % 360;
+    return θ;
+  }
+
+  function angleDiff(target, heading){
+    let d = (target - heading + 540) % 360 - 180;
+    return d;
+  }
+
+  function directionFromDiff(d){
+    const ad = Math.abs(d);
+    if (ad <= 25) return "قدّام";
+    if (ad >= 155) return "ورا";
+    if (d > 0) return "يمين";
+    return "يسار";
+  }
+
+  function fmtMeters(m){
+    if (!isFinite(m)) return "—";
+    if (m < 1000) return `${Math.round(m)}م`;
+    return `${(m/1000).toFixed(1)}كم`;
+  }
+
+  function findNearestRouteIndex(lat,lng){
+    if (!routeReady) return 0;
+    let bestI = 0, bestD = Infinity;
+    for (let i=0;i<routeCoords.length;i+=4){
+      const c = routeCoords[i];
+      const d = haversineMeters(lat,lng,c.lat,c.lng);
+      if (d < bestD){ bestD=d; bestI=i; }
+    }
+    return bestI;
+  }
+
+  // ---------- Heading utils (compass + screen orientation compensation) ----------
+  function norm360(x){
+    x = x % 360;
+    if (x < 0) x += 360;
+    return x;
+  }
+
+  function getScreenAngle(){
+    // 0 / 90 / 180 / 270
+    const so = screen.orientation && typeof screen.orientation.angle === "number" ? screen.orientation.angle : null;
+    if (so != null) return so;
+    // legacy iOS
+    const w = window.orientation;
+    if (typeof w === "number") return w;
+    return 0;
+  }
+
+  // simple circular smoothing
+  function smoothAngle(prev, next, factor=0.20){
+    if (prev == null) return next;
+    const d = angleDiff(next, prev);           // -180..180
+    return norm360(prev + d * factor);
+  }
+
+  // ✅ اختيار heading النهائي:
+  // 1) compassHeading (اتجاه الموبايل الحقيقي) إذا متاح
+  // 2) motionHeading من حركة GPS (إذا ما في بوصلة)
+  function getBestHeading(){
+    if (compassHeading != null && isFinite(compassHeading)) return norm360(compassHeading);
+    if (motionHeading != null && isFinite(motionHeading)) return norm360(motionHeading);
+    return null;
+  }
+
+  function updateGuidance(){
+    if (!myLocation){
+      navMain.textContent = "شغّل تتبع موقعك (GPS) أولًا";
+      navDist.textContent = "المسافة: —";
+      navAcc.textContent = "الدقة: —";
+      navHead.textContent = "الاتجاه: —";
+      return;
+    }
+
+    navAcc.textContent = `الدقة: ±${Math.round(myLocation.acc ?? 0)}م`;
+
+    const bestH = getBestHeading();
+    navHead.textContent = (bestH == null) ? "الاتجاه: غير متاح" : `الاتجاه: ${Math.round(bestH)}°`;
+
+    if (!lastDest){
+      navMain.textContent = "افتح طلبية ثم اعرض الموقع + المسار";
+      return;
+    }
+
+    const distToDest = haversineMeters(myLocation.lat, myLocation.lng, lastDest.lat, lastDest.lng);
+    navDist.textContent = `المسافة: ${fmtMeters(distToDest)}`;
+
+    if (!routeReady){
+      navMain.textContent = "ارسم المسار أولًا (افتح الطلبية ثم شغّل GPS)";
+      return;
+    }
+
+    const nearest = findNearestRouteIndex(myLocation.lat, myLocation.lng);
+    const nextIdx = Math.min(nearest + 8, routeCoords.length - 1);
+    const next = routeCoords[nextIdx];
+
+    const b = bearingDeg(myLocation.lat, myLocation.lng, next.lat, next.lng);
+
+    if (bestH == null || !isFinite(bestH)){
+      navMain.textContent = "تحرك باتجاه المسار (اتجاه عام) 🧭";
+      navSub.textContent = `اتجاه المسار التقريبي: ${Math.round(b)}° — فعّل البوصلة (زر 🧭) للحصول على قدّام/يمين/يسار/ورا`;
+      return;
+    }
+
+    const d = angleDiff(b, bestH);
+    const dir = directionFromDiff(d);
+    const distToNext = haversineMeters(myLocation.lat, myLocation.lng, next.lat, next.lng);
+
+    navMain.textContent = `امشِ ${dir}`;
+    navSub.textContent = `نقطة قريبة على الطريق بعد ${fmtMeters(distToNext)} (فرق زاوية: ${Math.round(d)}°)`;
+  }
+
+  // ---------- COMPASS (Device Orientation) ----------
+  // ✅ Generic Sensor (أقوى/أنعم على Chrome إذا متاح)
+let sensor = null;
+
+function tryGenericSensor(){
+  try{
+    if (!("AbsoluteOrientationSensor" in window)) return false;
+
+    // بعض الأجهزة بتحتاج Sensor permission ضمنيًا — إذا فشل رح يروح للـ fallback
+    sensor = new AbsoluteOrientationSensor({ frequency: 60 });
+
+    sensor.addEventListener("reading", () => {
+      const q = sensor.quaternion;
+      if (!q) return;
+
+      const [x,y,z,w] = q;
+      const siny = 2 * (w*z + x*y);
+      const cosy = 1 - 2 * (y*y + z*z);
+      let yaw = Math.atan2(siny, cosy) * 180 / Math.PI;
+      yaw = (yaw + 360) % 360;
+
+      // عوّض اتجاه الشاشة
+      yaw = (yaw + getScreenAngle()) % 360;
+
+      smoothHeading = smoothAngle(smoothHeading, yaw, 0.25);
+      compassHeading = smoothHeading;
+    });
+
+    sensor.start();
+    return true;
+  }catch(e){
+    return false;
+  }
+}
+
+  async function tryAutoEnableCompass(){
+    // لن نطلب Permission تلقائيًا على iOS (لازم Gesture)
+    // لكن إذا متصفح يسمح، أو Android، رح يشتغل مباشرة.
+    try{
+      if (!window.DeviceOrientationEvent) return;
+
+      if (typeof DeviceOrientationEvent.requestPermission === "function"){
+        // iOS: لا نقدر نعملها بدون كبسة زر -> اتركها للزر
+        compassBadge.textContent = compassEnabled ? "البوصلة: ON" : "البوصلة: تحتاج زر 🧭";
+        return;
+      }
+
+      attachCompassListener();
+      compassEnabled = true;
+      compassBadge.textContent = "البوصلة: ON";
+    }catch(e){
+      // ignore
+    }
+  }
+
+  async function enableCompass(){
+    try{
+      if (!window.DeviceOrientationEvent){
+        compassBadge.textContent = "البوصلة: غير مدعومة";
+        navSub.textContent = "متصفحك ما يدعم Device Orientation.";
+        return;
+      }
+
+      // iOS permission
+      if (typeof DeviceOrientationEvent.requestPermission === "function"){
+        const perm = await DeviceOrientationEvent.requestPermission();
+        if (perm !== "granted"){
+          compassEnabled = false;
+          compassBadge.textContent = "البوصلة: مرفوضة";
+          navSub.textContent = "تم رفض صلاحية البوصلة. فعّل Motion & Orientation من إعدادات Safari.";
+          return;
+        }
+      }
+
+      attachCompassListener();
+      startArrowRealtime();
+      tryGenericSensor();
+
+
+      compassEnabled = true;
+      compassBadge.textContent = "البوصلة: ON";
+      navSub.textContent = "البوصلة شغالة ✅ (إذا الاتجاه مو دقيق: اعمل حركة رقم 8 لتعيير البوصلة).";
+      updateGuidance();
+    }catch(e){
+      compassEnabled = false;
+      compassBadge.textContent = "البوصلة: ERROR";
+      navSub.textContent = "تعذر تفعيل البوصلة. جرّب عبر HTTPS وعلى متصفح أحدث.";
+      console.error(e);
+    }
+  }
+
+  function attachCompassListener(){
+    if (compassListenerAttached) return;
+    compassListenerAttached = true;
+
+    window.addEventListener("deviceorientationabsolute", handleOrientation, true);
+    window.addEventListener("deviceorientation", handleOrientation, true);
+
+    // إذا تغيّر اتجاه الشاشة (portrait/landscape) حدث الإرشاد مباشرة
+    window.addEventListener("orientationchange", () => { updateCompassInstant(); }, { passive:true });
+    if (screen.orientation && screen.orientation.addEventListener){
+      screen.orientation.addEventListener("change", () => { updateCompassInstant(); });
+    }
+  }
+
+  function updateCompassInstant(){
+    // إعادة تطبيق smoothing فقط عند وجود قراءة
+    const h = getBestHeading();
+    if (map && myLocation){
+      makeArrowMarker(myLocation.lat, myLocation.lng, h ?? 0);
+    }
+    updateGuidance();
+  }
+
+  function handleOrientation(ev){
+    let raw = null;
+
+    // iOS الأفضل: webkitCompassHeading (0..360) من الشمال
+    if (ev.webkitCompassHeading != null && isFinite(ev.webkitCompassHeading)){
+      raw = ev.webkitCompassHeading;
+      // غالبًا iOS بيعطي heading مضبوط حسب اتجاه الجهاز
+    } else if (ev.alpha != null && isFinite(ev.alpha)){
+      // Android: alpha (0..360) لكن يعتمد على وضعية الشاشة، فنحتاج تعويض
+      // نحوله لأسلوب "0 = شمال"
+      raw = norm360(360 - ev.alpha);
+      const screenAngle = getScreenAngle();  // 0/90/180/270
+      raw = norm360(raw + screenAngle);
+    } else {
+      raw = null;
+    }
+
+    if (raw == null || !isFinite(raw)){
+      compassHeading = null;
+      return;
+    }
+
+    // smoothing
+    smoothHeading = smoothAngle(smoothHeading, raw, 0.22);
+    compassHeading = smoothHeading;
+
+    const bestH = getBestHeading();
+    if (map && myLocation){
+      makeArrowMarker(myLocation.lat, myLocation.lng, bestH ?? 0);
+    }
+    updateGuidance();
+  }
+
+  // ---------- GPS TRACKING ----------
+  function stopTracking(){
+    if (watchId !== null){
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+    gpsBadge.textContent = "GPS: OFF";
+    locBadge.textContent = "موقعي: غير محدد";
+    navMain.textContent = "تم إيقاف التتبع. اضغط بدء تتبع موقعي.";
+  }
+
+  function startTracking(redrawIfOpen){
+    if (!navigator.geolocation){
+      locBadge.textContent = "موقعي: المتصفح لا يدعم GPS";
+      return;
+    }
+
+    if (watchId !== null){
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+
+    gpsBadge.textContent = "GPS: ON";
+    startArrowRealtime();
+    locBadge.textContent = "موقعي: جاري التتبع…";
+    navMain.textContent = "جاري التتبع…";
+    navSub.textContent = "لأفضل توجيه: فعّل البوصلة (زر 🧭) وامشِ قليلًا حتى تثبت القراءة.";
+
+    // ✅ جرّب تفعيل البوصلة تلقائيًا (Android)، وعلى iOS سيظهر “تحتاج زر”
+    tryAutoEnableCompass();
+
+    watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+
+        myLocation = {
+          lat,
+          lng,
+          acc: pos.coords.accuracy
+        };
+
+        // احتياطي: اشتق اتجاه من الحركة (إذا تحرك المستخدم فعليًا)
+        if (lastFix){
+          const dt = (now - lastFix.t) / 1000;
+          const moved = haversineMeters(lastFix.lat, lastFix.lng, lat, lng);
+          if (dt > 0 && moved > 4){ // لازم يتحرك شوي حتى ما يطلع ضجيج
+            motionHeading = bearingDeg(lastFix.lat, lastFix.lng, lat, lng);
+          }
+        }
+        lastFix = { lat, lng, t: now };
+
+        locBadge.textContent = `موقعي: GPS شغال (±${Math.round(myLocation.acc)}م)`;
+        navAcc.textContent = `الدقة: ±${Math.round(myLocation.acc)}م`;
+
+        const bestH = getBestHeading();
+        navHead.textContent = (bestH == null) ? "الاتجاه: غير متاح" : `الاتجاه: ${Math.round(bestH)}°`;
+
+        if (map){
+          makeArrowMarker(myLocation.lat, myLocation.lng, bestH ?? 0);
+        }
+
+        if (redrawIfOpen && map && lastDest){
+          if (!routingControl || !routeReady){
+            drawRoute(myLocation.lat, myLocation.lng, lastDest.lat, lastDest.lng);
+          } else {
+            updateGuidance();
+          }
+        } else {
+          updateGuidance();
+        }
+      },
+      (err) => {
+        gpsBadge.textContent = "GPS: ERROR";
+        locBadge.textContent = "موقعي: فشل التتبع";
+        console.error("GPS ERROR:", err);
+        navMain.textContent = "فشل تحديد الموقع";
+        navSub.textContent =
+          (err && err.code === 1) ? "تم رفض الصلاحية. فعّل Location للموقع من إعدادات المتصفح."
+        : (err && err.code === 2) ? "الموقع غير متاح. فعّل GPS وHigh Accuracy وجرب بمكان مفتوح."
+        : (err && err.code === 3) ? "انتهت المهلة. جرّب مرة ثانية."
+        : "تحقق من الصلاحيات وGPS.";
+      },
+      { enableHighAccuracy:true, maximumAge:0, timeout:30000 }
+    );
+  }
+
+  // ---------- ORDERS ----------
+  async function loadOrders() {
+    clearError();
+    ordersDiv.innerHTML = "جاري تحميل الطلبات…";
+
+    const { data, error } = await sb
+      .from("orders")
+      .select("*")
+      .eq("status", "on_the_way")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      showError(
+        "خطأ بتحميل الطلبات.\n\n" +
+        "تفاصيل:\n" + (error.message || JSON.stringify(error)) + "\n\n" +
+        "إذا ما عم يطلع ولا طلب بدون خطأ: غالبًا RLS مانع SELECT.\n" +
+        "اعمل Policy للـ SELECT على جدول orders."
+      );
+      ordersDiv.innerHTML = "";
+      countBadge.textContent = "طلبات: 0";
+      return;
+    }
+
+    const rows = Array.isArray(data) ? data : [];
+    let shown = 0;
+
+    ordersDiv.innerHTML = "";
+
+    rows.forEach((o, idx) => {
+      if (o.delivery_lat == null || o.delivery_lng == null) return;
+      if (filterLatakia && !insideLatakia(o.delivery_lat, o.delivery_lng)) return;
+
+      shown++;
+
+      const orderNumber = getOrderNumber(o, shown);
+      const verifyCode = getVerifyCode(o);
+
+      const div = document.createElement("div");
+      div.className = "order";
+
+      const items = Array.isArray(o.items) ? o.items : [];
+
+      div.innerHTML = `
+        <div class="order-header">
+          <div>
+            <div class="order-id">🧾 رقم الطلبية: <span style="direction:ltr;display:inline-block;">${orderNumber}</span></div>
+            <div class="order-date">⏱️ ${fmtDate(o.created_at)}</div>
+          </div>
+          <span class="status ${o.status || "pending"}">${statusLabel(o.status)}</span>
+        </div>
+
+        <div class="grid">
+          <div class="row">
+            <span class="label">👤 الزبون</span>
+            <span class="val" style="direction:rtl;text-align:right;">${o.customer_name ?? "-"}</span>
+          </div>
+
+          <div class="row">
+            <span class="label">📞 الهاتف</span>
+            <span class="val">${o.customer_phone ?? "-"}</span>
+          </div>
+
+          <div class="row">
+            <span class="label">🔐 رمز التحقق</span>
+            <span class="val">${verifyCode}</span>
+          </div>
+
+          <div class="row">
+            <span class="label">📍 الإحداثيات</span>
+            <span class="val">${Number(o.delivery_lat).toFixed(6)}, ${Number(o.delivery_lng).toFixed(6)}</span>
+          </div>
+        </div>
+
+        <div class="items">
+          <div class="items-title">
+            <span>🛒 المنتجات</span>
+            <span class="badge">${items.length} عنصر</span>
+          </div>
+          ${
+            items.length
+              ? items.map(i => `
+                  <div class="it">
+                    <span>${(i.qty ?? 1)} × ${(i.name ?? "-")}</span>
+                    <span>${(i.line_total ?? i.price ?? 0)}</span>
+                  </div>
+                `).join("")
+              : `<div class="it"><span>لا يوجد عناصر</span><span>—</span></div>`
+          }
+        </div>
+
+        <div class="total">
+          <span>💰 الإجمالي</span>
+          <span style="direction:ltr;">${o.total ?? "-"}</span>
+        </div>
+
+        <div class="order-actions">
+          <button class="action-btn" onclick='openMap(${o.delivery_lat}, ${o.delivery_lng}, ${JSON.stringify("رقم الطلبية: " + orderNumber)})'>
+            🗺️ عرض الموقع + المسار
+          </button>
+        </div>
+      `;
+
+      ordersDiv.appendChild(div);
+    });
+
+    countBadge.textContent = `طلبات: ${shown}`;
+
+    if (shown === 0) {
+      ordersDiv.innerHTML = `
+        <div class="empty">
+          ما في طلبات بالحالة (بالطريق) مطابقة للفلتر حاليا.<br/><br/>
+          ✅ جرّب:
+          <br/>- عطّل فلتر اللاذقية من زر "فلتر اللاذقية".
+          <br/>- تأكد أن الطلبات فيها <b>delivery_lat</b> و <b>delivery_lng</b>.
+          <br/>- إذا أنت شايف الطلبات بلوحة Supabase بس هون فاضي: غالبًا <b>RLS</b> مانع SELECT (اعمل Policy).
+        </div>
+      `;
+    }
+  }
+
+  // أول تحميل + تحديث كل 15 ثانية
+  loadOrders();
+  setInterval(loadOrders, 15000);
+</script>
+
+</body>
+</html>
